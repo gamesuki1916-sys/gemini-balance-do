@@ -574,18 +574,20 @@ export class LoadBalancer extends DurableObject {
 		let system_instruction;
 
 		for (const item of messages) {
-			switch (item.role) {
-				case 'system':
-					system_instruction = { parts: await this.transformMsg(item) };
-					continue;
-				case 'assistant':
-					item.role = 'model';
-					break;
-				case 'user':
-					break;
-				default:
-					throw new HttpError(`Unknown message role: "${item.role}"`, 400);
-			}
+			
+    switch (item.role) {
+        case 'system':
+        case 'developer':
+            system_instruction = { parts: await this.transformMsg(item) };
+            continue;
+        case 'assistant':
+            item.role = 'model';
+            break;
+        case 'user':
+            break;
+        default:
+            throw new HttpError(`Unknown message role: "${item.role}"`, 400);
+    }
 
 			if (system_instruction) {
 				// 修复：确保 parts 是数组后再调用 some 方法
@@ -671,25 +673,26 @@ export class LoadBalancer extends DurableObject {
 	}
 
 	private adjustProps(schemaPart: any) {
-		if (typeof schemaPart !== 'object' || schemaPart === null) {
-			return;
-		}
-		if (Array.isArray(schemaPart)) {
-			schemaPart.forEach(this.adjustProps);
-		} else {
-			if (schemaPart.type === 'object' && schemaPart.properties && schemaPart.additionalProperties === false) {
-				delete schemaPart.additionalProperties;
-			}
-			Object.values(schemaPart).forEach(this.adjustProps);
-		}
-	}
+    if (typeof schemaPart !== 'object' || schemaPart === null) {
+        return;
+    }
+
+    if (Array.isArray(schemaPart)) {
+        schemaPart.forEach((item: any) => this.adjustProps(item));
+    } else {
+        // Gemini Schema 不接受 additionalProperties，递归处理时统一删除
+        delete schemaPart.additionalProperties;
+
+        Object.values(schemaPart).forEach((item: any) => this.adjustProps(item));
+    }
+}
 
 	private transformTools(req: any) {
 		let tools, tool_config;
 		if (req.tools) {
 			const funcs = req.tools.filter((tool: any) => tool.type === 'function' && tool.function?.name !== 'googleSearch');
 			if (funcs.length > 0) {
-				funcs.forEach(this.adjustSchema);
+				funcs.forEach((schema: any) => this.adjustSchema(schema));
 				tools = [{ function_declarations: funcs.map((schema: any) => schema.function) }];
 			}
 		}
